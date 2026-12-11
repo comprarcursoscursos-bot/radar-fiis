@@ -1,0 +1,27 @@
+{
+  "pausado": false,
+  "zerar": false,
+  "reiniciar": false,
+  "capital": 5000,
+  "ativos": {
+    "BTLG11": "Logística",
+    "XPML11": "Shoppings",
+    "HGLG11": "Logística",
+    "KNCR11": "Recebíveis",
+    "MXRF11": "Recebíveis",
+    "TRXF11": "Híbrido",
+    "VISC11": "Shoppings",
+    "GARE11": "Híbrido",
+    "CPTS11": "Recebíveis",
+    "HSML11": "Shoppings"
+  },
+  "parametros": {
+    "riskPct": 0.5, "totalRiskPct": 1, "monthLossPct": 3,
+    "ma": "ema", "fast": 9, "slow": 21,
+    "lookback": 20, "brk": 0.3, "volMult": 1.3, "minLiq": 1000000,
+    "mode": "reteste", "retestWin": 5, "retestTol": 0.5, "maxChase": 1,
+    "stopAtr": 0.5, "rr": 2, "maxHold": 15,
+    "rsiFilter": false, "rsiMin": 50, "rsiMax": 70,
+    "slip": 0.1, "fee": 0.03, "broker": 0, "staleDays": 4, "irRate": 20
+  }
+}

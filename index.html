@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar Swing Trade de FIIs</title>
+<meta name="claude:search" content="Painel de um robô de swing trade em fundos imobiliários (FIIs) que opera sozinho uma carteira de demonstração. Mostra patrimônio, resultado da semana e do mês, curva de patrimônio, posições abertas, ordens para o próximo pregão, histórico de operações, radar de ativos com gráfico de candles e backtest. Parecido com um painel de paper trading.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: painel de mesa de operações, calmo e exato; o número da carteira manda.
+   IDEA: um extrato de corretora bem impresso: cabeçalho com saldo, linha do tempo, livro de ordens.
+   PICTURE: a curva do patrimônio do robô, grande, com a faixa amarela atrás do número principal.
+   COLOUR and TYPE: branco, tinta #101418, amarelo #ffd84a só no destaque, verde ganho, vermelho perda; Manrope.
+   LAYOUT: topo com patrimônio + curva; fita de cotações; seções em tabelas riscadas. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6470,#98a2ae);--line:light-dark(#e2e5e9,#27303a);--soft:light-dark(#f5f6f8,#161c23);--hi:#ffd84a;--up:light-dark(#11804a,#3fcf86);--dn:light-dark(#c62f22,#ff6b5e);--blue:light-dark(#2357c6,#7aa5ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.band{padding:clamp(24px,3.5vw,52px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.08;text-wrap:balance;margin:0;font-weight:800}h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:6px}h3{font-size:17px;font-weight:700}
+.mute{color:var(--mute)}.small{font-size:13px}.up{color:var(--up)}.dn{color:var(--dn)}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:13px;font-weight:600;color:var(--mute);border-bottom:2px solid var(--ink)}td.n,th.n{text-align:right;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap;background:var(--soft)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<style>
+.hdr{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center;padding-bottom:0}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.01em}.brand span{color:var(--mute);font-weight:500}
+.demo{background:var(--dn);color:#fff;padding:10px 14px;border-radius:6px;font-weight:600;font-size:14px;margin-top:14px;display:none}
+.hero{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr);gap:clamp(20px,4vw,56px);align-items:end}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.big{display:inline-block;background:var(--hi);color:#101418;font-size:clamp(40px,6vw,68px);font-weight:800;line-height:1;padding:10px 14px 8px;margin:10px 0 14px;letter-spacing:-.02em;white-space:nowrap}
+.periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink);margin-top:8px}
+.periods div{padding:12px 10px 4px 0}.periods b{display:block;font-size:clamp(17px,2vw,22px);white-space:nowrap}.periods span{font-size:13px;color:var(--mute)}
+@media(max-width:420px){.periods{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.figwrap{border-bottom:1px solid var(--line)}
+.tape{display:flex;gap:0;overflow-x:auto;border-block:1px solid var(--line);scroll-snap-type:x proximity;background:var(--soft)}
+.tape div{flex:none;padding:12px 22px;border-right:1px solid var(--line);scroll-snap-align:start;cursor:pointer}.tape b{margin-right:8px}.tape small{display:block;font-size:12px;color:var(--mute)}
+</style>
+<header class="band wrap hdr"><div class="brand">Radar Swing Trade <span>· FIIs na B3</span></div><div id="robot" class="pill">carregando…</div></header>
+<section class="band wrap" style="padding-top:18px">
+ <div class="demo" id="demo"></div>
+ <div class="hero">
+  <div>
+   <div class="mute">Patrimônio da carteira demo</div>
+   <div class="big" id="pat">R$ —</div>
+   <div id="since" class="mute"></div>
+   <div class="periods" id="periods"></div>
+  </div>
+  <div class="figwrap"><div class="row small mute" style="display:flex;justify-content:space-between;gap:10px"><span>Patrimônio do robô, por fechamento</span><span id="curveLbl"></span></div><div class="fig" style="min-height:300px"><svg id="curve" role="img" aria-label="Curva de patrimônio"></svg></div></div>
+ </div>
+</section>
+<div class="tape" id="tape" aria-label="Cotações"></div>
+
+<style>
+.grid2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,44px)}@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.sec{border-top:1px solid var(--line)}
+.empty{padding:22px;border:1.5px dashed var(--line);border-radius:8px;color:var(--mute);text-align:center}
+.feed{list-style:none;margin:0;padding:0}.feed li{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.feed time{font-size:13px;color:var(--mute);white-space:nowrap}
+.order{border:1px solid var(--line);border-left:5px solid var(--up);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+.order dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:8px 0 0;font-size:14px}.order dt{color:var(--mute)}.order dd{margin:0}
+</style>
+<section class="band wrap sec"><div class="grid2">
+ <div><h2>Posições abertas</h2><p class="mute small" style="margin-top:0">O robô vende sozinho no stop, no alvo ou quando passa o prazo máximo.</p><div class="scroll"><table class="stack" id="openT"></table></div>
+  <h3 style="margin-top:28px">Ordens para o próximo pregão</h3><div id="orders" style="margin-top:10px"></div></div>
+ <div><h2>Atividade do robô</h2><ul class="feed" id="feed"></ul></div>
+</div></section>
+
+<section class="band wrap sec"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:end"><div><h2>Histórico de operações</h2><p class="mute small" style="margin:0">Todas as operações encerradas, ganhos e perdas, já com custos estimados.</p></div><div id="mstats" class="small mute"></div></div>
+ <div class="scroll" style="margin-top:14px"><table class="stack" id="histT"></table></div>
+ <details style="margin-top:18px"><summary style="cursor:pointer;font-weight:700">Resultado por mês e IR estimado</summary><p class="small mute">20% sobre o ganho líquido do mês em FIIs, compensando prejuízos anteriores. É uma estimativa; confirme com um contador.</p><div class="scroll"><table id="irT"></table></div></details>
+</section>
+
+<style>
+.radar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(20px,3vw,44px)}@media(max-width:900px){.radar{grid-template-columns:minmax(0,1fr)}}
+tr.pick{cursor:pointer}tr.pick:hover td,tr.sel td{background:var(--soft)}tr.pick:focus-visible{outline:3px solid var(--blue)}
+.checks{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.checks li{padding:2px 0}
+</style>
+<section class="band wrap sec"><h2>Radar</h2><p class="mute small" style="margin-top:0" id="radarSub"></p>
+ <div class="radar">
+  <div class="scroll"><table class="stack" id="radarT"></table></div>
+  <div><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3 id="chT">—</h3><span class="small"><span style="color:var(--blue)">━ média rápida</span> · <span style="color:#d29a00">━ média lenta</span></span></div><div class="fig"><svg id="candles"></svg></div><div id="read" class="small"></div></div>
+ </div>
+</section>
+
+<section class="band wrap sec"><h2>Backtest das mesmas regras</h2><p class="mute small" style="margin-top:0" id="btSub"></p>
+ <div class="grid2">
+  <div><div class="small" style="display:flex;gap:16px;flex-wrap:wrap"><span><b>━ estratégia</b></span><span class="mute">━ comprar e segurar (preço, peso igual)</span></div><div class="fig" style="min-height:280px"><svg id="btC"></svg></div></div>
+  <div class="scroll"><table id="btT"></table></div>
+ </div>
+</section>
+
+<style>
+footer{background:var(--soft);border-top:1px solid var(--line)}
+.rules{columns:2 320px;column-gap:40px;padding-left:20px;margin:12px 0 0}.rules li{break-inside:avoid;margin-bottom:8px}
+</style>
+<footer class="band"><div class="wrap">
+ <h2>Como o robô decide</h2><ol class="rules" id="rules"></ol>
+ <p class="small mute" style="margin-top:20px">Carteira de demonstração: nenhuma ordem é enviada à corretora. Isto é um estudo, não uma recomendação de investimento, e resultados passados ou simulados não garantem resultados futuros. Na execução real há gaps, falta de liquidez e slippage maiores que os simulados. Publicar sinais de forma habitual pode exigir autorização da CVM; um aviso legal sozinho não basta.</p>
+ <p class="small mute" id="src"></p>
+</div></footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=(v,d=2)=>(+v).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const brl=v=>(v<0?'−':'')+'R$ '+nf(Math.abs(v));
+const sb=v=>`<span class="${v>0?'up':v<0?'dn':''}">${v>0?'+':''}${brl(v)}</span>`;
+const pc=(v,d=1)=>{const r=+(v*100).toFixed(d);return(r>0?'+':r<0?'−':'')+nf(Math.abs(r),d)+'%'};
+const sp=(v,d=1)=>`<span class="${v>0?'up':v<0?'dn':''}">${pc(v,d)}</span>`;
+const fd=s=>s?String(s).slice(8,10)+'/'+String(s).slice(5,7):'—';
+const fdy=s=>s?fd(s)+'/'+String(s).slice(2,4):'—';
+const mi=v=>v>=1e6?'R$ '+nf(v/1e6,1)+' mi':'R$ '+nf(v/1e3,0)+' mil';
+const ST={sinal:['Compra na próxima abertura','up'],posicionado:['Em carteira',''],reteste:['Rompeu, aguardando reteste',''],perto:['Perto da resistência',''],aguardar:['Sem operação','mute'],desatualizado:['Dados atrasados: bloqueado','dn'],iliquido:['Pouca liquidez: bloqueado','dn'],curto:['Histórico curto','mute'],sem_dados:['Sem dados','mute']};
+let E=null,sel=null;
+
+function area(svg,series,base){const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;const all=series.flatMap(s=>s.pts);if(all.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--mute)" font-size="14">A curva aparece depois do primeiro pregão processado</text>`;return}
+ const dates=[...new Set(all.map(p=>p[0]))].sort(),ix=Object.fromEntries(dates.map((d,i)=>[d,i]));let lo=Math.min(base,...all.map(p=>p[1])),hi=Math.max(base,...all.map(p=>p[1]));const pd=(hi-lo)*.1||base*.004;lo-=pd;hi+=pd;
+ const L=W<520?46:64,R=8,T=8,B=24,x=d=>L+ix[d]/Math.max(1,dates.length-1)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(H-T-B);let g='<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--hi)" stop-opacity=".55"/><stop offset="1" stop-color="var(--hi)" stop-opacity="0"/></linearGradient></defs>';
+ for(let k=0;k<=3;k++){const v=lo+(hi-lo)*k/3;g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${W<520?nf(v/1000,1)+'k':nf(v,0)}</text>`}
+ g+=`<line x1="${L}" x2="${W-R}" y1="${y(base)}" y2="${y(base)}" stroke="var(--ink)" stroke-dasharray="3 4" opacity=".6"/>`;
+ series.forEach((s,k)=>{if(s.pts.length<2)return;const d=s.pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+','+y(p[1]).toFixed(1)).join('');if(s.fill)g+=`<path d="${d}L${x(s.pts[s.pts.length-1][0])},${H-B}L${x(s.pts[0][0])},${H-B}Z" fill="url(#ga)"/>`;g+=`<path d="${d}" fill="none" stroke="${s.col}" stroke-width="${s.w||2.2}" stroke-linejoin="round"/>`;if(s.end){const p=s.pts[s.pts.length-1];g+=`<circle cx="${x(p[0])}" cy="${y(p[1])}" r="5" fill="${s.col}" stroke="var(--bg)" stroke-width="2"/>`}});
+ g+=`<text x="${L}" y="${H-6}" font-size="12" fill="var(--mute)">${fdy(dates[0])}</text><text x="${W-R}" y="${H-6}" font-size="12" fill="var(--mute)" text-anchor="end">${fdy(dates[dates.length-1])}</text>`;svg.innerHTML=g}
+
+function candles(svg,t){const rows=E&&E.graficos[t];const W=svg.clientWidth,H=svg.clientHeight;if(!rows||!W||!H){svg.innerHTML='';return}
+ const N=Math.min(rows.length,W<520?50:90),rs=rows.slice(-N),r=E.radar.find(x=>x.t===t)||{},lines=[];
+ if(r.resist)lines.push([r.resist,'Resistência','var(--mute)']);if(r.nivel)lines.push([r.nivel,'Nível do reteste','#d29a00']);
+ const p=E.carteira.posicoes.find(x=>x.t===t);if(p)lines.push([p.entrada,'Compra','var(--ink)'],[p.stop,'Stop','var(--dn)'],[p.alvo,'Alvo','var(--up)']);
+ const sg=E.sinais.find(s=>s.t===t&&s.status==='aguardando abertura');if(sg)lines.push([sg.max_entrada,'Entrada máx.','var(--ink)'],[sg.stop,'Stop','var(--dn)'],[sg.alvo,'Alvo','var(--up)']);
+ let lo=Infinity,hi=-Infinity;for(const q of rs){lo=Math.min(lo,q[3]);hi=Math.max(hi,q[2])}for(const l of lines){lo=Math.min(lo,l[0]);hi=Math.max(hi,l[0])}const pd=(hi-lo)*.06||1;lo-=pd;hi+=pd;
+ const L=6,R=W<520?56:118,T=8,B=22,vh=(H-T-B)*.15,ph=H-T-B-vh-6,x=i=>L+(i+.5)*(W-L-R)/N,y=v=>T+(hi-v)/(hi-lo)*ph,bw=Math.max(1.5,(W-L-R)/N*.62),vm=Math.max(...rs.map(q=>q[5]))||1;let g='';
+ rs.forEach((q,i)=>{const up=q[4]>=q[1],c=up?'var(--up)':'var(--dn)';g+=`<line x1="${x(i)}" x2="${x(i)}" y1="${y(q[2])}" y2="${y(q[3])}" stroke="${c}"/><rect x="${x(i)-bw/2}" y="${y(Math.max(q[1],q[4]))}" width="${bw}" height="${Math.max(1,Math.abs(y(q[1])-y(q[4])))}" fill="${up?'var(--bg)':c}" stroke="${c}"/><rect x="${x(i)-bw/2}" y="${H-B-q[5]/vm*vh}" width="${bw}" height="${q[5]/vm*vh}" fill="var(--line)"/>`});
+ for(const [k,c] of [[6,'var(--blue)'],[7,'#d29a00']]){let d='';rs.forEach((q,i)=>{if(q[k]!=null)d+=(d?'L':'M')+x(i).toFixed(1)+','+y(q[k]).toFixed(1)});g+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="1.6"/>`}
+ const used=[];for(const [v,lab,c] of lines){let yy=y(v);for(const u of used)if(Math.abs(u-yy)<14)yy=u+(yy>=u?14:-14);used.push(yy);g+=`<line x1="${L}" x2="${W-R+4}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="5 4"/><text x="${W-R+8}" y="${yy+4}" font-size="12" fill="${c}">${W<520?'':esc(lab)+' '}${nf(v)}</text>`}
+ [0,Math.floor(N/2),N-1].forEach(i=>g+=`<text x="${x(i)}" y="${H-5}" font-size="12" fill="var(--mute)" text-anchor="${i?i===N-1?'end':'middle':'start'}">${fdy(rs[i][0])}</text>`);svg.innerHTML=g}
+
+function render(){const e=E,c=e.carteira,P=e.parametros,m=c.metricas;
+ const dm=$('#demo');dm.style.display=e.sintetico?'block':'none';dm.textContent='Prévia com preços inventados. Quando o robô rodar no GitHub com cotações reais do Yahoo, este aviso some e os números passam a ser da B3.';
+ const r=e.robo,dt=new Date(e.gerado_em);$('#robot').innerHTML=r.pausado?`<span class="dot dn"></span> Robô pausado · atualizado ${esc(dt.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}`:`<span class="dot up"></span> Robô operando · atualizado ${esc(dt.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}`;
+ $('#pat').textContent=brl(c.patrimonio);
+ $('#since').innerHTML=`${sb(c.resultado)} (${sp(c.resultado_pct)}) desde ${fdy(r.inicio)}, sobre ${brl(e.capital)} iniciais · caixa ${brl(c.caixa)}`;
+ const today=c.posicoes.reduce((s,p)=>{const q=e.cotacoes.find(x=>x.t===p.t);return s+(q?p.qtd*q.preco*q.var/(1+q.var):0)},0);
+ const per=[['Hoje (posições)',today,null],['Última semana',c.semana&&c.semana.valor,c.semana&&c.semana.pct],['Último mês',c.mes&&c.mes.valor,c.mes&&c.mes.pct],['Desde o início',c.resultado,c.resultado_pct]];
+ $('#periods').innerHTML=per.map(([l,v,p])=>`<div><b>${v==null?'—':sb(v)}</b><span>${l}${p!=null?' · '+pc(p,2):''}</span></div>`).join('');
+ $('#curveLbl').textContent=`${c.curva.length} pregão(ões)`;
+ $('#tape').innerHTML=e.cotacoes.map(q=>`<div data-t="${esc(q.t)}"><b>${esc(q.t)}</b>${nf(q.preco)} ${sp(q.var,2)}<small>${q.parcial?'pregão em andamento':'fechamento'} · ${fd(q.data)}</small></div>`).join('');
+ $('#openT').innerHTML=c.posicoes.length?'<thead><tr><th>Ativo</th><th>Compra</th><th class="n">Qtd</th><th class="n">Preço</th><th class="n">Agora</th><th class="n">Stop</th><th class="n">Alvo</th><th class="n">Resultado</th></tr></thead><tbody>'+c.posicoes.map(p=>`<tr><td><b>${esc(p.t)}</b></td><td>${fdy(p.entrada_data)} · ${p.pregoes}/${P.maxHold} pregões</td><td class="n">${p.qtd}</td><td class="n">${nf(p.entrada)}</td><td class="n">${nf(p.ultimo)}</td><td class="n dn">${nf(p.stop)}</td><td class="n up">${nf(p.alvo)}</td><td class="n">${sb(p.resultado)}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td class="mute">Nenhuma posição aberta agora. O robô está em caixa esperando um sinal.</td></tr></tbody>';
+ const pend=e.sinais.filter(s=>s.status==='aguardando abertura');
+ $('#orders').innerHTML=r.pausado?'<div class="empty">Robô pausado: nenhuma compra nova. Posições abertas continuam com stop e alvo.</div>':pend.length?pend.map(s=>`<div class="order"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:18px">Comprar ${esc(s.t)}</b><span class="pill">na abertura</span></div><dl><dt>Entrada</dt><dd>até ${nf(s.max_entrada)} (fechou ${nf(s.ref)} em ${fdy(s.data)})</dd><dt>Stop / alvo</dt><dd><span class="dn">${nf(s.stop)}</span> / <span class="up">${nf(s.alvo)}</span></dd><dt>Por quê</dt><dd>Rompeu ${nf(s.nivel)} em ${fdy(s.rompimento)} com volume ${nf(s.volume_x,1)}× a média${P.mode==='reteste'?' e o reteste segurou':''}; média ${P.fast} acima da ${P.slow}; RSI ${nf(s.rsi,0)}.</dd></dl></div>`).join(''):'<div class="empty">Nenhuma compra marcada para o próximo pregão. Sem sinal, o robô fica em caixa.</div>';
+ $('#feed').innerHTML=e.eventos.length?e.eventos.slice(0,14).map(v=>`<li><time>${fdy(v.d)}</time><span>${esc(v.txt)}</span></li>`).join(''):'<li><span class="mute">Sem atividade ainda.</span></li>';
+ $('#mstats').innerHTML=m.n?`${m.n} operações · acerto ${nf(m.acerto*100,0)}% · payoff ${nf(m.payoff)} · drawdown máx. ${pc(-m.drawdown)} · custos ${brl(m.custos)}`:'';
+ $('#histT').innerHTML=c.fechadas.length?'<thead><tr><th>Ativo</th><th>Compra</th><th>Venda</th><th class="n">Qtd</th><th class="n">Preço compra</th><th class="n">Preço venda</th><th class="n">Resultado</th><th class="n">%</th><th>Motivo</th></tr></thead><tbody>'+c.fechadas.map(f=>`<tr><td><b>${esc(f.t)}</b></td><td>${fdy(f.entrada_data)}</td><td>${fdy(f.saida_data)}</td><td class="n">${f.qtd}</td><td class="n">${nf(f.entrada)}</td><td class="n">${nf(f.saida)}</td><td class="n">${sb(f.resultado)}</td><td class="n">${sp(f.resultado_pct)}</td><td class="small">${esc(f.motivo)}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td class="mute">Nenhuma operação encerrada ainda.</td></tr></tbody>';
+ $('#irT').innerHTML=c.ir.length?'<thead><tr><th>Mês</th><th class="n">Resultado</th><th class="n">Prejuízo a compensar</th><th class="n">IR estimado</th></tr></thead><tbody>'+c.ir.map(x=>`<tr><td>${x.mes.slice(5)}/${x.mes.slice(0,4)}</td><td class="n">${sb(x.resultado)}</td><td class="n">${x.prejuizo_acumulado<0?brl(x.prejuizo_acumulado):'—'}</td><td class="n">${x.ir?brl(x.ir):'—'}</td></tr>`).join('')+'</tbody>':'<tbody><tr><td class="mute">Sem meses encerrados.</td></tr></tbody>';
+ const order=['sinal','posicionado','reteste','perto','aguardar','iliquido','desatualizado','curto','sem_dados'];const rad=e.radar.slice().sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status));
+ if(!sel||!e.graficos[sel])sel=(rad.find(x=>e.graficos[x.t])||{}).t;
+ $('#radarSub').textContent=`Leitura no fechamento de cada ativo. ${rad.filter(x=>x.status==='sinal').length} compra(s) marcada(s), ${rad.filter(x=>x.status==='reteste').length} aguardando reteste. Clique num ativo para ver o gráfico.`;
+ $('#radarT').innerHTML='<thead><tr><th>Ativo</th><th class="n">Fech.</th><th class="n">Até resist.</th><th class="n">RSI</th><th>Status</th></tr></thead><tbody>'+rad.map(x=>`<tr class="${e.graficos[x.t]?'pick':''}${x.t===sel?' sel':''}" data-t="${esc(x.t)}" tabindex="${e.graficos[x.t]?0:-1}"><td><b>${esc(x.t)}</b><div class="small mute">${esc(x.seg)}</div></td><td class="n">${x.fech!=null?nf(x.fech):'—'}</td><td class="n">${x.resist?pc(x.resist/x.fech-1):'—'}</td><td class="n">${x.rsi!=null?nf(x.rsi,0):'—'}</td><td class="${ST[x.status][1]}">${ST[x.status][0]}</td></tr>`).join('')+'</tbody>';
+ rSel();
+ const b=e.backtest;if(b){$('#btSub').innerHTML=`${e.sintetico?'<b class="dn">Sobre preços inventados: não diz nada sobre o mercado real.</b> ':''}${b.pregoes} pregões, de ${fdy(b.inicio)} a ${fdy(b.fim)}, com custos e slippage. Os 70% iniciais servem para ajustar; o teste honesto é a coluna dos 30% finais. Preços sem proventos.`;
+  const rows=[['Operações',m=>m.n],['Acerto',m=>nf(m.acerto*100,0)+'%'],['Ganho médio',m=>brl(m.ganho_medio)],['Perda média',m=>brl(m.perda_media)],['Payoff',m=>nf(m.payoff)],['Profit factor',m=>nf(m.profit_factor)],['Drawdown máx.',m=>pc(-m.drawdown)],['Seq. de perdas',m=>m.seq_perdas],['Retorno líquido',m=>sp(m.retorno)]];
+  $('#btT').innerHTML='<thead><tr><th></th><th class="n">Tudo</th><th class="n">70% iniciais</th><th class="n">30% finais</th></tr></thead><tbody>'+rows.map(([l,f])=>`<tr><td>${l}</td><td class="n">${f(b.tudo)}</td><td class="n">${f(b.desenvolvimento)}</td><td class="n">${f(b.teste)}</td></tr>`).join('')+'</tbody>'}
+ else $('#btSub').textContent='Ainda sem histórico suficiente.';
+ const ma=P.ma==='ema'?'MME':'MMS';
+ $('#rules').innerHTML=[`Usa candles diários e só decide depois do fechamento (18h30). Durante o pregão, só atualiza preços.`,`Só olha fundos com volume financeiro médio de 20 pregões acima de ${mi(P.minLiq)}.`,`Tendência: ${ma}${P.fast} acima da ${ma}${P.slow} e preço acima da ${ma}${P.slow}.`,`Rompimento: fechamento ${nf(P.brk,1)}% acima da máxima dos ${P.lookback} pregões anteriores, com volume de pelo menos ${nf(P.volMult,1)}× a média.`,P.mode==='reteste'?`Espera o reteste: em até ${P.retestWin} pregões o preço volta ao nível rompido e fecha acima dele.`:'Entra direto no rompimento, sem esperar reteste.',`Compra na abertura seguinte, só se não abrir mais de ${nf(P.maxChase,1)}% acima do fechamento do sinal.`,`Stop no nível rompido menos ${nf(P.stopAtr,1)}× ATR; alvo de ${nf(P.rr,1)}× o risco; vende depois de ${P.maxHold} pregões se nada acontecer.`,`Arrisca ${nf(P.riskPct,1)}% do capital por operação e no máximo ${nf(P.totalRiskPct,1)}% somando todas; para de comprar no mês se perder ${nf(P.monthLossPct,1)}%.`].map(x=>`<li>${x}</li>`).join('');
+ $('#src').textContent=`Fonte: ${e.fonte}. Última atualização ${dt.toLocaleString('pt-BR')}. A página recarrega os dados sozinha a cada minuto.`;
+ requestAnimationFrame(draw)}
+function rSel(){const t=sel,x=E.radar.find(r=>r.t===t);$('#chT').textContent=t?t+' · diário':'—';if(!x||x.fech==null){$('#read').innerHTML='';return}
+ const k=x.checagem||{},ck=(o,s)=>`<li>${o?'<span class="up">✓</span>':'<span class="dn">✗</span>'} ${s}</li>`;
+ $('#read').innerHTML=`<p style="margin:10px 0 0"><b class="${ST[x.status][1]}">${ST[x.status][0]}</b> · RSI ${x.rsi!=null?nf(x.rsi,0):'—'} · ATR ${nf(x.atr)} · liquidez ${mi(x.liq)}/dia</p><ul class="checks">${ck(k.px,'Fechou acima da resistência')}${ck(k.vol,'Volume acima do mínimo')}${ck(k.tend,'Tendência de alta nas médias')}${ck(k.liq,'Liquidez suficiente')}</ul>`;
+ document.querySelectorAll('#radarT tr').forEach(r=>r.classList.toggle('sel',r.dataset.t===t))}
+function draw(){if(!E)return;const c=E.carteira;const cv=c.curva.slice();if(cv.length&&c.posicoes.length)cv.push([E.cotacoes.reduce((m,q)=>q.data>m?q.data:m,cv[cv.length-1][0]),c.patrimonio]);area($('#curve'),[{pts:cv,col:'var(--ink)',fill:true,end:true}],E.capital);candles($('#candles'),sel);if(E.backtest)area($('#btC'),[{pts:E.backtest.comprar_segurar,col:'var(--mute)',w:1.6},{pts:E.backtest.curva,col:'var(--ink)',end:true}],E.capital)}
+document.addEventListener('click',ev=>{const r=ev.target.closest('tr.pick,.tape div');if(!r)return;if(E.graficos[r.dataset.t]){sel=r.dataset.t;rSel();candles($('#candles'),sel);if(r.matches('.tape div'))$('#radarT').scrollIntoView({behavior:'smooth',block:'center'})}});
+document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.matches('tr.pick')){sel=ev.target.dataset.t;rSel();candles($('#candles'),sel)}});
+const ro=new ResizeObserver(()=>draw());ro.observe(document.body);
+async function load(){try{const r=await fetch('data/estado.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);E=await r.json();render()}catch(err){if(!E){$('#robot').textContent='Aguardando a primeira execução do robô';$('#pat').textContent='R$ —';$('#since').textContent='Ainda não há data/estado.json. Rode o workflow “Radar – atualizar” no GitHub (veja o LEIAME).'}}}
+load();setInterval(load,60000);
+}
+</script>
+</body>
+</html>
